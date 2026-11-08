@@ -14,6 +14,7 @@ A cheerful, no-pressure step goal tracker, like StepBet without the money.
 - **Goal coach**: looks at the last 14 days (only days since the goals last changed, and only once there are at least 7 logged days) and suggests:
   - raising both goals if the big goal happens 60%+ of the time
   - raising the daily goal if it's hit 85%+ of the time
+  - going up is always a small step: +100 (to the next round hundred)
   - lowering it, gently, if it's hit less than half the time (using real step counts when you've entered them)
   - making the big goal more reachable if it never happens
 

@@ -100,15 +100,15 @@ test('coach uses real step counts when lowering', () => {
 test('coach suggests raising when she is consistent', () => {
   const s = L.suggestGoals({ days: days('rrrrrrrrrr'), settings }, TODAY);
   assert.equal(s.kind, 'raise');
-  assert.equal(s.regularGoal, 7500);
+  assert.equal(s.regularGoal, 7100); // always +100
   assert.equal(s.bigGoal, 10000);
 });
 
 test('coach levels up both goals when big goal is routine', () => {
   const s = L.suggestGoals({ days: days('bbbbbrbb'), settings }, TODAY);
   assert.equal(s.kind, 'raise');
-  assert.equal(s.bigGoal, 11000);
-  assert.equal(s.regularGoal, 7500);
+  assert.equal(s.bigGoal, 10100);
+  assert.equal(s.regularGoal, 7100);
 });
 
 test('coach makes the big goal reachable if it never happens', () => {
@@ -206,11 +206,11 @@ test('activeTheme: her pick wins; an expired holiday falls back to her previous 
 
 test('coach suggestions land on steps of 100, even for odd goals', () => {
   const s = L.suggestGoals({ days: days('rrrrrrrrrr'), settings: { regularGoal: 6789, bigGoal: 12345 } }, TODAY);
-  assert.equal(s.regularGoal, 7300);
+  assert.equal(s.regularGoal, 6800); // up to the next hundred
   assert.equal(s.bigGoal, 12345); // untouched goals keep her exact number
   const b = L.suggestGoals({ days: days('bbbbbbbb'), settings: { regularGoal: 6789, bigGoal: 12345 } }, TODAY);
-  assert.equal(b.bigGoal, 13300);
-  assert.equal(b.regularGoal, 7300);
+  assert.equal(b.bigGoal, 12400);
+  assert.equal(b.regularGoal, 6800);
 });
 
 test('skip tickets spent in the Theme Machine come off what is available', () => {

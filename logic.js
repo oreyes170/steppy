@@ -23,6 +23,8 @@ export const STARTER_SKIPS = 1;
 export const COACH_WINDOW = 14;
 /** Minimum logged days (since the last goal change) before the coach speaks up. */
 export const COACH_MIN_DAYS = 7;
+/** When the coach suggests going up, it's always by this much. */
+export const RAISE_STEP = 100;
 
 // ---------- dates (always local time, keyed as YYYY-MM-DD) ----------
 
@@ -237,10 +239,12 @@ export function suggestGoals({ days, settings, meta = {} }, todayKey) {
     return { kind, regularGoal, bigGoal, title, message, stats };
   };
 
-  // Crushing the big goal → level everything up.
+  // Going up is always a gentle step to the next hundred (7,000 → 7,100; 6,789 → 6,800).
+  const up = (goal) => floor100(goal) + RAISE_STEP;
+  // Crushing the big goal → level both up.
   if (bigRate >= 0.6) {
-    const newBig = big + 1000;
-    const newReg = Math.min(newBig - 1000, reg + (med && med >= reg + 2000 ? 1000 : 500));
+    const newBig = up(big);
+    const newReg = up(reg);
     return finish(
       'raise',
       newReg,
@@ -252,10 +256,9 @@ export function suggestGoals({ days, settings, meta = {} }, todayKey) {
 
   // Reliably hitting the regular goal → nudge it up.
   if (regRate >= 0.85) {
-    const bump = med && med >= reg + 1500 ? 1000 : 500;
     return finish(
       'raise',
-      reg + bump,
+      up(reg),
       big,
       'You make it look easy ✨',
       `You hit your goal ${regHits} of the last ${n} days. Want to try a little more?`,
