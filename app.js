@@ -1394,8 +1394,9 @@ async function maybeAnnounceSunday() {
 /** Sunday's one-time "New: workouts!" popup. */
 function maybeAnnounceWorkouts() {
   if (!state.settings.onboarded || modalBusy() || !workoutsLive()) return null;
-  if (state.meta.workoutsAnnounced || state.settings.workouts) return null;
-  state.meta.workoutsAnnounced = true;
+  // v2: shown once more (she missed the first one); bump the number to show it again
+  if ((state.meta.workoutsAnnouncedV || 0) >= 2 || state.settings.workouts) return null;
+  state.meta.workoutsAnnouncedV = 2;
   save({ dirty: false });
   return showModal({
     emoji: '💪',
