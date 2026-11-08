@@ -123,7 +123,22 @@ export function workoutTickets(workouts) {
   return Object.values(weeks).filter((n) => n >= WORKOUTS_PER_TICKET).length;
 }
 
-export function skipInfo(days, spent = 0, workouts = {}) {
+// ---------- free Sunday tickets ----------
+// Every week gets a rest day: a free ticket every Sunday (starting Sunday, Nov 8, 2026).
+// It's a normal ticket: use it for a skip day or a spin, and it never expires.
+export const SUNDAY_TICKETS_FROM = '2026-11-08';
+
+/** How many Sundays from `from` up to and including `today`. */
+export function sundayTickets(today, from = SUNDAY_TICKETS_FROM) {
+  if (!today || today < from) return 0;
+  const start = weekStart(from);
+  const first = start === from ? from : addDays(start, 7); // the first Sunday on or after `from`
+  if (today < first) return 0;
+  const days = Math.round((parseKey(today) - parseKey(first)) / 86400000);
+  return Math.floor(days / 7) + 1;
+}
+
+export function skipInfo(days, spent = 0, workouts = {}, today = null) {
   let points = 0;
   let used = 0;
   let extra = 0;
@@ -136,10 +151,12 @@ export function skipInfo(days, spent = 0, workouts = {}) {
   }
   points += extra;
   const fromWorkouts = workoutTickets(workouts);
-  const earned = STARTER_SKIPS + Math.floor(points / POINTS_PER_SKIP) + fromWorkouts;
+  const fromSundays = sundayTickets(today);
+  const earned = STARTER_SKIPS + Math.floor(points / POINTS_PER_SKIP) + fromWorkouts + fromSundays;
   return {
     earned,
     fromWorkouts,
+    fromSundays,
     extra,
     used,
     spent,

@@ -265,7 +265,7 @@ function snapshot() {
   return {
     streak: L.currentStreak(state.days, t),
     best: L.bestStreak(state.days),
-    skips: L.skipInfo(state.days, state.meta.gumballs.spent, state.workouts),
+    skips: L.skipInfo(state.days, state.meta.gumballs.spent, state.workouts, t),
   };
 }
 
@@ -960,6 +960,8 @@ function chooseTheme(id) {
 
 /** Month welcome first, then any holiday news — one popup at a time. */
 let announcing = false;
+// a little longer than the popup queue's own pause after a close (380ms), so the next one isn't seen as "busy"
+const POPUP_GAP = 450;
 async function runAnnouncements() {
   if (announcing) return;
   announcing = true;
@@ -967,13 +969,18 @@ async function runAnnouncements() {
     const month = maybeWelcomeMonth();
     if (month) {
       await month;
-      await wait(350); // let the first popup finish closing
+      await wait(POPUP_GAP); // let the first popup finish closing
     }
     for (let i = 0; i < 4; i++) {
       const shown = await maybeAnnounceHoliday();
       if (!shown) break;
       await shown.done;
-      await wait(350);
+      await wait(POPUP_GAP);
+    }
+    const sunday = await maybeAnnounceSunday();
+    if (sunday) {
+      await sunday.done;
+      await wait(POPUP_GAP);
     }
     const workouts = maybeAnnounceWorkouts();
     if (workouts) await workouts;
@@ -1358,6 +1365,30 @@ function setWorkouts(on) {
   render();
   const el = document.querySelector('.workout-section');
   if (el) el.outerHTML = workoutSettingsHtml(); // in place, so Settings doesn't jump to the top
+}
+
+/** 🎟️ "Happy Sunday!": a free ticket arrives every Sunday (her weekly rest day). */
+async function maybeAnnounceSunday() {
+  if (!state.settings.onboarded || modalBusy()) return null;
+  const { skips } = snapshot();
+  const seen = state.meta.sundaysSeen || 0;
+  if (skips.fromSundays <= seen) return null;
+  const n = skips.fromSundays - seen;
+  const first = seen === 0;
+  state.meta.sundaysSeen = skips.fromSundays;
+  save({ dirty: false });
+  await fx.flyTo('🎟️', null, $('#stat-skips'));
+  // wrapped, so the async function doesn't wait for the popup itself to close
+  const done = showModal({
+    emoji: '🎟️',
+    title: n > 1 ? `${n} free Sunday tickets!` : first ? 'A free ticket every Sunday!' : 'Happy Sunday!',
+    body: first
+      ? `Every week gets a rest day, so every Sunday you get a <b>free ticket</b> 🎟️ Use it for a day off, save it, or spin the Theme Machine. It’s yours to keep. You have <b>${skips.available}</b> now.`
+      : `${n > 1 ? 'Here are your free Sunday tickets' : 'Here’s your free Sunday ticket'} 🎟️ for a rest day, a spin, or saving up. You have <b>${skips.available}</b> now.`,
+    cta: first ? 'Love it!' : 'Thanks!',
+    fx: () => fx.confetti({ count: 80, colors: ['#a78bfa', '#c4b5fd', '#ffc75f', '#ffffff'], emojis: ['🎟️'] }),
+  });
+  return { done };
 }
 
 /** Sunday's one-time "New: workouts!" popup. */

@@ -44,7 +44,7 @@ test('milestones', () => {
 });
 
 test('skip days: starter skip, big days count double, used skips subtract', () => {
-  assert.deepEqual(L.skipInfo({}), { earned: 1, fromWorkouts: 0, extra: 0, used: 0, spent: 0, available: 1, progress: 0, pointsPerSkip: 10 });
+  assert.deepEqual(L.skipInfo({}), { earned: 1, fromWorkouts: 0, fromSundays: 0, extra: 0, used: 0, spent: 0, available: 1, progress: 0, pointsPerSkip: 10 });
   const s = L.skipInfo(days('rrrrrrrrbb')); // 8 + 4 = 12 points
   assert.equal(s.earned, 2);
   assert.equal(s.progress, 2);
@@ -490,4 +490,16 @@ test('workouts: Sunday weeks, 5 earn a ticket, extras do nothing', () => {
   // backups merge workouts, and the phone's un-tick wins
   const m = L.mergeBackup({ days: { a: { status: 'regular' } }, workouts: { '2026-11-08': false } }, { days: {}, workouts: { '2026-11-08': true, '2026-11-09': true } });
   assert.deepEqual(m.workouts, { '2026-11-08': false, '2026-11-09': true });
+});
+
+test('a free ticket every Sunday, starting Nov 8, 2026', () => {
+  assert.equal(L.sundayTickets('2026-11-07'), 0); // the Saturday before
+  assert.equal(L.sundayTickets('2026-11-08'), 1); // Sunday: the first one
+  assert.equal(L.sundayTickets('2026-11-14'), 1); // same week
+  assert.equal(L.sundayTickets('2026-11-15'), 2); // next Sunday
+  assert.equal(L.sundayTickets('2027-01-03'), 9);
+  assert.equal(L.sundayTickets('2026-11-12', '2026-11-10'), 0); // starts mid-week: first is the next Sunday
+  assert.equal(L.sundayTickets('2026-11-15', '2026-11-10'), 1);
+  assert.equal(L.skipInfo({}, 0, {}, '2026-11-15').earned, 1 + 2);
+  assert.equal(L.skipInfo({}, 0, {}, '2026-11-15').fromSundays, 2);
 });
