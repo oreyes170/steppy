@@ -276,10 +276,15 @@ h1 {
 }
 .today-card.done {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
+.today-card.done .today-done { flex: 1 1 0; min-width: 0; }
+/* the workout row and the paste link get their own full-width lines underneath */
+.today-card.done .wo-row,
+.today-card.done .paste-link { flex-basis: 100%; order: 5; }
 .today-card.done.regular { background: linear-gradient(135deg, var(--regular-soft), var(--card)); }
 .today-card.done.big { background: linear-gradient(135deg, var(--big-soft), var(--card)); }
 .today-card.done.skip { background: linear-gradient(135deg, var(--skip-soft), var(--card)); }

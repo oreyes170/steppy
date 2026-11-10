@@ -1168,7 +1168,9 @@ function renderToday() {
       d.status === 'big'
         ? 'You went above and beyond today!'
         : d.status === 'regular'
-          ? `${fmt(bigGoal - (d.steps || regularGoal))} more steps would make it a big day 👀`
+          ? bigGoal - (d.steps || regularGoal) > 0
+            ? `${fmt(bigGoal - (d.steps || regularGoal))} more steps would make it a big day 👀`
+            : 'That’s big-goal territory! Tap Change to make it a big day 🌟'
           : d.status === 'skip'
             ? 'Enjoy your day off — your streak is safe.'
             : 'Rest up. Tomorrow’s a fresh start.';
