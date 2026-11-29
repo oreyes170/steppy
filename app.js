@@ -1304,8 +1304,8 @@ function workoutRow(key) {
   return `
     <div class="wo-row">
       ${workoutChip(key)}
-      <div class="wo-week"><b>${Math.min(n, goal)} of ${goal}</b> this week${n >= goal ? ' 🎉' : ''}
-        <div class="wo-dots">${Array.from({ length: goal }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}</div>
+      <div class="wo-week">${n > goal ? `<b>${n} workouts</b> this week 🎉` : `<b>${n} of ${goal}</b> this week${n === goal ? ' 🎉' : ''}`}
+        <div class="wo-dots">${Array.from({ length: goal }, (_, i) => `<i class="${i < n ? 'on' : ''}"></i>`).join('')}${n > goal ? `<span class="wo-extra">+${n - goal}</span>` : ''}</div>
       </div>
     </div>`;
 }
@@ -1345,6 +1345,7 @@ async function toggleWorkout(key, chipEl) {
   } else {
     const n = L.workoutsInWeek(state.workouts, key);
     if (n < L.WORKOUTS_PER_TICKET) toast(`💪 Nice! ${n} of ${L.WORKOUTS_PER_TICKET} this week`);
+    else if (n > L.WORKOUTS_PER_TICKET) toast(`💪 Workout #${n} this week! Overachiever 🎉`);
   }
 }
 
