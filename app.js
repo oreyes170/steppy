@@ -672,7 +672,7 @@ async function doSpin(setId) {
   const wrap = $('#machine-wrap');
   fx.vibrate([20, 60, 20, 60, 40]);
   wrap?.classList.add('spinning');
-  await wait(fx.reducedMotion() ? 0 : 1100);
+  await wait(fx.reducedMotion() ? 400 : 1100);
   if (wrap) {
     const drop = document.createElement('div');
     drop.className = 'gumball-drop';
@@ -683,7 +683,7 @@ async function doSpin(setId) {
   const flying = !!(dropEl && !fx.reducedMotion());
   // Flying: get the reveal ready while the ball is still rolling out, so the flight can take
   // over the moment it lands, in one smooth movement. Otherwise, let it sit for a beat.
-  await wait(fx.reducedMotion() ? 0 : flying ? 700 : 1000);
+  await wait(fx.reducedMotion() ? 1100 : flying ? 700 : 1000); // with Reduce Motion: a beat to see the ball
   const set = Gumballs.setById(t.set);
   const race = set?.intro === 'race' || t.intro === 'race';
   let from = dropEl; // the flight starts from wherever the ball is when it takes over

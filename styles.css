@@ -1067,6 +1067,65 @@ html[data-theme='thanksgiving'] {
   }
 }
 
+
+/* ❄️ Christmas snow. Works with Reduce Motion too: the falling layers simply hold still,
+   and the snow caps and the drift never move anyway. */
+html[data-theme='christmas'] { --snow: #c3d5e8; --snow-cap: #ffffff; --snow-edge: rgba(90, 130, 170, 0.25); }
+@media (prefers-color-scheme: dark) {
+  html[data-theme='christmas'] { --snow: rgba(255, 255, 255, 0.85); --snow-edge: rgba(0, 0, 0, 0.35); }
+}
+/* falling snow: three layers at different sizes and speeds */
+html[data-theme='christmas'] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle, var(--snow) 0 2.5px, transparent 3.5px),
+    radial-gradient(circle, var(--snow) 0 1.8px, transparent 2.8px),
+    radial-gradient(circle, var(--snow) 0 1.2px, transparent 2px),
+    radial-gradient(circle, var(--snow) 0 2px, transparent 3px),
+    radial-gradient(circle, var(--snow) 0 1.5px, transparent 2.5px);
+  background-size: 140px 160px, 90px 110px, 60px 70px, 173px 131px, 113px 89px;
+  background-position: 0 0, 40px 30px, 15px 50px, 77px 9px, 101px 63px;
+  opacity: 0.85;
+  animation: snowfall 22s linear infinite;
+}
+@keyframes snowfall {
+  to { background-position: 30px 640px, 60px 440px, 25px 280px, 117px 533px, 131px 419px; }
+}
+/* a snowdrift along the bottom of the screen */
+html[data-theme='christmas'] body::after {
+  content: '';
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(46px + env(safe-area-inset-bottom));
+  z-index: 0;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='46' preserveAspectRatio='none'%3E%3Cpath d='M0 22 C40 6 80 30 130 16 S220 4 270 20 S350 30 400 12 L400 46 L0 46 Z' fill='%23ffffff'/%3E%3C/svg%3E") top / 100% 46px no-repeat, #ffffff;
+  background-size: 100% 46px, 100% 100%;
+  background-position: top, 0 46px;
+  background-repeat: no-repeat;
+  filter: drop-shadow(0 -2px 3px var(--snow-edge));
+}
+/* snow piled on top of every card */
+html[data-theme='christmas'] .card { position: relative; }
+html[data-theme='christmas'] .card::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: 14px;
+  right: 14px;
+  height: 18px;
+  z-index: 2;
+  pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='18' preserveAspectRatio='none'%3E%3Cpath d='M0 12 C6 4 18 2 30 6 C44 0 60 2 72 7 C88 1 104 3 116 8 C132 2 150 1 164 6 C180 0 198 3 210 8 C226 2 244 2 258 6 C272 1 290 4 300 12 L300 14 C292 16 286 13 280 16 C270 13 262 17 252 14 C240 17 230 14 220 15 C206 18 196 14 186 15 C170 17 160 13 148 15 C136 18 124 14 112 15 C98 17 86 13 74 15 C62 18 50 14 38 15 C26 17 14 13 0 14 Z' fill='%23ffffff'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 1px 1.5px var(--snow-edge));
+}
+
 /* 🎄 Christmas — red, green and gold */
 html[data-theme='christmas'] {
   --bg: #fbf7f4;
@@ -2058,6 +2117,15 @@ html.reveal-incoming #modal .reveal-ball { animation: none; }
   box-shadow: inset -14px -18px 0 rgba(0, 0, 0, 0.14), inset 10px 10px 0 rgba(255, 255, 255, 0.3), 0 16px 34px rgba(0, 0, 0, 0.2);
   animation: reveal-pop 0.7s cubic-bezier(.3, 1.6, .5, 1);
 }
+@keyframes gumball-fade {
+  from { opacity: 0; transform: translateY(24px) scale(1.25); }
+  to { opacity: 1; transform: translateY(24px) scale(1.25); }
+}
+@keyframes reveal-glow {
+  0% { opacity: 0; box-shadow: 0 0 0 0 rgba(255, 214, 120, 0); }
+  35% { opacity: 1; box-shadow: inset -14px -18px 0 rgba(0, 0, 0, 0.14), inset 10px 10px 0 rgba(255, 255, 255, 0.3), 0 0 0 14px rgba(255, 214, 120, 0.55), 0 0 60px rgba(255, 200, 90, 0.85); }
+  100% { opacity: 1; box-shadow: inset -14px -18px 0 rgba(0, 0, 0, 0.14), inset 10px 10px 0 rgba(255, 255, 255, 0.3), 0 16px 34px rgba(0, 0, 0, 0.2); }
+}
 @keyframes reveal-pop {
   0% { transform: scale(0.2) rotate(-40deg); }
   100% { transform: scale(1) rotate(0); }
@@ -2245,6 +2313,11 @@ html.reveal-incoming #modal .reveal-ball { animation: none; }
 .collection-head + .ball-grid, .sheet .btn.wide { margin-top: 10px; }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Reduce Motion still gets a gumball moment, just fade-only: the ball fades into the
+     chute, then the reveal ball glows in with a warm halo. (More specific than the rule
+     below, so these keep their timing.) */
+  html .gumball-drop { animation: gumball-fade 0.6s ease-out forwards !important; animation-duration: 0.6s !important; }
+  html .reveal-ball { animation: reveal-glow 1.6s ease-out !important; animation-duration: 1.6s !important; }
   .ambient { display: none; }
   *,
   *::before,
