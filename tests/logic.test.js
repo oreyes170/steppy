@@ -259,7 +259,7 @@ test('restoring a backup never loses Theme Machine progress', () => {
   // a new phone where she already logged a day before restoring
   const local = { settings: { onboarded: true }, days: { '2026-11-03': { status: 'regular' } }, meta: { gumballs: { unlocked: false, introSeen: false, owned: [], spent: 0 } } };
   const m = L.mergeBackup(local, remote);
-  assert.deepEqual(m.meta.gumballs, { unlocked: true, introSeen: true, owned: ['ts-red', 'ts-1989'], spent: 2 });
+  assert.deepEqual(m.meta.gumballs, { unlocked: true, introSeen: true, owned: ['ts-red', 'ts-1989'], spent: 2, gifts: [], giftSpinsUsed: 0 });
   assert.deepEqual(m.meta.holidaysAnnounced, ['halloween-2026']);
   assert.equal(Object.keys(m.days).length, 2);
   // both sides won different themes: keep all of them
@@ -502,4 +502,11 @@ test('a free ticket every Sunday, starting Nov 8, 2026', () => {
   assert.equal(L.sundayTickets('2026-11-15', '2026-11-10'), 1);
   assert.equal(L.skipInfo({}, 0, {}, '2026-11-15').earned, 1 + 2);
   assert.equal(L.skipInfo({}, 0, {}, '2026-11-15').fromSundays, 2);
+});
+
+test('gift spins survive backups: gifts union, used count never goes down', () => {
+  const m = L.mergeGumballs({ owned: ['a'], spent: 2, gifts: ['2026-11-30'], giftSpinsUsed: 1 }, { owned: ['b'], spent: 1, gifts: [], giftSpinsUsed: 0 });
+  assert.deepEqual(m.gifts, ['2026-11-30']);
+  assert.equal(m.giftSpinsUsed, 1);
+  assert.equal(m.spent, 2);
 });

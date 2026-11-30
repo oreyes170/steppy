@@ -87,7 +87,16 @@ const ownedIds = () =>
   Cheat.on() ? Gumballs.GUMBALLS.map((g) => g.id) : TestMode.on() ? TestMode.get().owned : state.meta.gumballs.owned;
 const machineUnlocked = () => Cheat.on() || TestMode.on() || state.meta.gumballs.unlocked;
 /** Her very first spin is free (so she sees what tickets are for instead of hoarding them). */
-const freeSpin = () => machineUnlocked() && !Cheat.on() && ownedIds().length === 0;
+// 🎁 Gift spins from Oliver: each one arrives once (with a popup) and is saved with her collection.
+// Add a new entry to give another.
+const GIFTS = [{ id: '2026-11-30', spins: 1, note: 'A free spin, on me! Go on, try one. 🍬 Love, Oliver' }];
+const giftSpinsLeft = () => {
+  const gb = state.meta.gumballs;
+  const got = GIFTS.filter((g) => (gb.gifts || []).includes(g.id)).reduce((n, g) => n + g.spins, 0);
+  return Math.max(0, got - (gb.giftSpinsUsed || 0));
+};
+const firstSpin = () => ownedIds().length === 0;
+const freeSpin = () => machineUnlocked() && !Cheat.on() && (firstSpin() || (!TestMode.on() && giftSpinsLeft() > 0));
 /** Tickets for the Theme Machine: real skip tickets, or test-mode tickets. */
 const machineTickets = () => (TestMode.on() ? TestMode.get().tickets : snapshot().skips.available);
 
@@ -514,7 +523,9 @@ function renderMachineCard() {
         <p class="eyebrow">${gb.introSeen ? '🎁 A little gift' : '✨ New unlocked!'}</p>
         <h3>The Theme Machine</h3>
         <p class="small muted">${
-          free
+          free && !firstSpin()
+            ? 'You have a <b>free spin</b> waiting, a gift from Oliver! It won’t use any of your tickets. 🍬'
+            : free
             ? 'Your first spin is <b>free</b>! Every gumball is a brand-new theme to collect. After that, each spin is 1 skip ticket. 🍬'
             : `You’ve got ${n} skip ticket${n === 1 ? '' : 's'}! Trade 1 for a gumball, and every gumball is a brand-new theme to collect. 🍬`
         }</p>
@@ -582,7 +593,9 @@ function openMachine() {
       : `<button class="btn primary spin-btn" data-spin="any" ${can ? '' : 'disabled'}>${label} · ${cost} 🎟️</button>`;
   };
   const warn = free
-    ? '<p class="small muted center">This one’s on us, so you keep all your tickets. After this, each spin is 1 skip ticket.</p>'
+    ? firstSpin()
+      ? '<p class="small muted center">This one’s on us, so you keep all your tickets. After this, each spin is 1 skip ticket.</p>'
+      : '<p class="small muted center">A gift from Oliver, so you keep all your tickets. 💛</p>'
     : left && available === Gumballs.SPIN_COST
       ? '<p class="small muted center">This uses your last skip ticket, so your streak won’t have a backup for a bit.</p>'
       : left && available < Gumballs.SPIN_COST
@@ -597,7 +610,7 @@ function openMachine() {
     <div class="machine-wrap" id="machine-wrap">${machineSvg()}</div>
     ${
       free
-        ? '<button class="btn primary spin-btn" data-spin="any">🎁 Your first spin is free!</button>'
+        ? `<button class="btn primary spin-btn" data-spin="any">${firstSpin() ? '🎁 Your first spin is free!' : '🎁 Free spin!'}</button>`
         : left
           ? spinBtn(Gumballs.SPIN_COST, 'Turn the knob')
           : '<p class="center muted">New gumballs get added over time. Check back soon! ✨</p>'
@@ -619,7 +632,9 @@ let spinning = false;
 async function doSpin(setId) {
   if (spinning) return;
   const gb = state.meta.gumballs;
-  const cost = freeSpin() ? 0 : setId ? Gumballs.SET_SPIN_COST : Gumballs.SPIN_COST;
+  const free = freeSpin();
+  const usesGift = free && !firstSpin() && !TestMode.on();
+  const cost = free ? 0 : setId ? Gumballs.SET_SPIN_COST : Gumballs.SPIN_COST;
   if (machineTickets() < cost) return toast('Not enough skip tickets yet. Keep stepping! 👟');
   if (Cheat.on()) return toast('Cheat mode is on, so you already have everything! 🔓');
   const owned = ownedIds();
@@ -637,6 +652,7 @@ async function doSpin(setId) {
   } else {
     gb.owned = [...gb.owned, id];
     gb.spent += cost;
+    if (usesGift) gb.giftSpinsUsed = (gb.giftSpinsUsed || 0) + 1;
     save();
   }
   renderStats();
@@ -788,7 +804,8 @@ async function flyGumballIn(t, from, celebrate, onBurst) {
   for (const cls of t.rip ? ['reveal-flash soft'] : ['reveal-flash', 'reveal-ring']) {
     const el = document.createElement('div');
     el.className = cls;
-    Object.assign(el.style, { left: `${cx}px`, top: `${cy}px`, '--c': t.ball });
+    Object.assign(el.style, { left: `${cx}px`, top: `${cy}px` });
+    el.style.setProperty('--c', t.ball); // custom properties need setProperty
     el.addEventListener('animationend', () => el.remove());
     document.body.appendChild(el);
   }
@@ -983,7 +1000,12 @@ async function runAnnouncements() {
       await wait(POPUP_GAP);
     }
     const workouts = maybeAnnounceWorkouts();
-    if (workouts) await workouts;
+    if (workouts) {
+      await workouts;
+      await wait(POPUP_GAP);
+    }
+    const gift = maybeGiveGift();
+    if (gift) await gift;
   } finally {
     announcing = false;
   }
@@ -1368,6 +1390,28 @@ function setWorkouts(on) {
   render();
   const el = document.querySelector('.workout-section');
   if (el) el.outerHTML = workoutSettingsHtml(); // in place, so Settings doesn't jump to the top
+}
+
+/** 🎁 A gift spin arrives (once), with a note from Oliver. */
+function maybeGiveGift() {
+  if (!state.settings.onboarded || modalBusy() || Cheat.on()) return null;
+  const gb = state.meta.gumballs;
+  const gift = GIFTS.find((g) => !(gb.gifts || []).includes(g.id));
+  if (!gift) return null;
+  gb.gifts = [...(gb.gifts || []), gift.id];
+  save();
+  renderMachineCard();
+  return showModal({
+    emoji: '🎁',
+    title: gift.spins > 1 ? `${gift.spins} free spins!` : 'A free spin!',
+    body: `${esc(gift.note)}<br><span class="small muted">It won’t use any of your tickets.</span>`,
+    cta: null,
+    html: `<div class="row modal-row">
+        <button class="btn primary" data-open-machine type="button">Spin it now 🍬</button>
+        <button class="btn ghost" data-close-modal type="button">Later</button>
+      </div>`,
+    fx: () => fx.confetti({ count: 100, colors: ['#ff6f91', '#ffc75f', '#a78bfa', '#4ecdc4', '#ffffff'], emojis: ['🍬', '🎁'] }),
+  });
 }
 
 /** 🎟️ "Happy Sunday!": a free ticket arrives every Sunday (her weekly rest day). */

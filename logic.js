@@ -347,6 +347,8 @@ export function mergeGumballs(a = {}, b = {}) {
     introSeen: !!(a.introSeen || b.introSeen),
     owned: [...new Set([...(b.owned || []), ...(a.owned || [])])],
     spent: Math.max(a.spent || 0, b.spent || 0),
+    gifts: [...new Set([...(b.gifts || []), ...(a.gifts || [])])],
+    giftSpinsUsed: Math.max(a.giftSpinsUsed || 0, b.giftSpinsUsed || 0),
   };
 }
 
