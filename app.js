@@ -400,6 +400,7 @@ function applyTheme() {
   const mode = t.id === 'classic' ? state.settings.classicMode || 'auto' : 'auto';
   if (mode !== 'auto') root.dataset.mode = mode; // Classic: light / dark / black
   else delete root.dataset.mode;
+  root.classList.toggle('calm', state.settings.motion === 'gentle'); // ✨ Animations: Gentle
   // Gumball themes set their colours directly; other themes use the CSS in styles.css.
   for (const k of appliedVars) root.style.removeProperty(`--${k}`);
   appliedVars = [];
@@ -469,6 +470,18 @@ function classicModeHtml() {
   return `
     <div class="seg" role="group" aria-label="Classic look">
       ${opt('auto', '📱 Auto')}${opt('light', '☀️ Light')}${opt('dark', '🌙 Dark')}${opt('black', '⚫ True Black')}
+    </div>`;
+}
+
+function motionHtml() {
+  const gentle = state.settings.motion === 'gentle';
+  const opt = (m, label) =>
+    `<button class="seg-btn ${(m === 'gentle') === gentle ? 'on' : ''}" data-motion="${m}" type="button">${label}</button>`;
+  return `
+    <div class="health-section">
+      <h3>✨ Animations</h3>
+      <div class="seg" role="group" aria-label="Animations">${opt('full', '🎉 Full')}${opt('gentle', '🍃 Gentle')}</div>
+      <p class="muted small">Gentle keeps things calm: no flying, falling or bursting.</p>
     </div>`;
 }
 
@@ -2003,6 +2016,7 @@ function openSettings() {
     <hr />
     ${sunSettingsHtml()}
     ${healthSettingsHtml()}
+    ${motionHtml()}
     ${workoutSettingsHtml()}
     <hr />
     ${themePickerHtml()}
@@ -2410,6 +2424,15 @@ document.addEventListener('click', (e) => {
     return openSettings();
   }
   if (t.dataset.sun) return setSun(t.dataset.sun);
+  if (t.dataset.motion) {
+    state.settings.motion = t.dataset.motion;
+    save();
+    render();
+    // update the buttons in place, so Settings doesn't jump to the top
+    document.querySelectorAll('[data-motion]').forEach((b) => b.classList.toggle('on', b.dataset.motion === t.dataset.motion));
+    if (t.dataset.motion === 'full') fx.confetti({ count: 60 });
+    return;
+  }
   if (t.dataset.health) return setHealth(t.dataset.health === 'on');
   if (t.dataset.tryTheme) {
     chooseTheme(t.dataset.tryTheme);

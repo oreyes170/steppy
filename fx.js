@@ -16,7 +16,9 @@ const ctx = canvas.getContext('2d');
 let particles = [];
 let running = false;
 
-export const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+// Steppy's own setting (Settings → Animations), not the phone's Reduce Motion: she gets
+// every animation unless she picks Gentle, which adds class="calm" to <html>.
+export const reducedMotion = () => document.documentElement.classList.contains('calm');
 
 function resize() {
   const dpr = window.devicePixelRatio || 1;

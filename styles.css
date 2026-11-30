@@ -1791,11 +1791,10 @@ html:is([data-style='disco'], [data-style='ballroom']) h1 {
 }
 @keyframes disco-shine { to { background-position: 0 0, 0 0, -200% 0; } }
 html:is([data-style='disco'], [data-style='ballroom']) .card { border: 2px solid #1c1c1c; box-shadow: 4px 4px 0 #1c1c1c, 0 0 0 4px rgba(255, 255, 255, 0.6); }
-@media (prefers-reduced-motion: reduce) {
-  html:is([data-style='disco'], [data-style='ballroom']) .settings-btn,
-  html:is([data-style='disco'], [data-style='ballroom']) body::after,
-  html:is([data-style='disco'], [data-style='ballroom']) h1 { animation: none; }
-}
+/* ✨ Animations: Gentle (Settings) */
+html.calm:is([data-style='disco'], [data-style='ballroom']) .settings-btn,
+html.calm:is([data-style='disco'], [data-style='ballroom']) body::after,
+html.calm:is([data-style='disco'], [data-style='ballroom']) h1 { animation: none; }
 
 /* 🪩 ballroom (Dancing with the Stars): the mirror ball over a purple-and-blue starry stage,
    with heavy lowercase chrome lettering like the show's logo. */
@@ -2312,20 +2311,19 @@ html.reveal-incoming #modal .reveal-ball { animation: none; }
 .collection-empty .mini .machine { width: 100%; display: block; }
 .collection-head + .ball-grid, .sheet .btn.wide { margin-top: 10px; }
 
-@media (prefers-reduced-motion: reduce) {
-  /* Reduce Motion still gets a gumball moment, just fade-only: the ball fades into the
-     chute, then the reveal ball glows in with a warm halo. (More specific than the rule
-     below, so these keep their timing.) */
-  html .gumball-drop { animation: gumball-fade 0.6s ease-out forwards !important; animation-duration: 0.6s !important; }
-  html .reveal-ball { animation: reveal-glow 1.6s ease-out !important; animation-duration: 1.6s !important; }
-  .ambient { display: none; }
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+/* ✨ Animations: Gentle (Settings → Animations). Steppy plays every animation by default,
+   even when the phone has Reduce Motion on; Gentle calms things down.
+   Gentle still gets a gumball moment, fade-only: the ball fades into the chute, then the
+   reveal ball glows in with a warm halo. (More specific than the catch-all below.) */
+html.calm .gumball-drop { animation: gumball-fade 0.6s ease-out forwards !important; animation-duration: 0.6s !important; }
+html.calm .reveal-ball { animation: reveal-glow 1.6s ease-out !important; animation-duration: 1.6s !important; }
+html.calm .ambient { display: none; }
+html.calm *,
+html.calm *::before,
+html.calm *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
 }
 
 @media (max-width: 360px) {
