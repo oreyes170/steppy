@@ -510,3 +510,37 @@ test('gift spins survive backups: gifts union, used count never goes down', () =
   assert.equal(m.giftSpinsUsed, 1);
   assert.equal(m.spent, 2);
 });
+
+test('Steppy Wrapped stats', () => {
+  const days = {
+    '2026-11-01': { status: 'big', steps: 12000 }, // Sunday
+    '2026-11-02': { status: 'regular', steps: 8000 },
+    '2026-11-03': { status: 'regular' }, // no count: counted as the goal
+    '2026-11-04': { status: 'skip' },
+    '2026-11-05': { status: 'big', steps: 23410 },
+    '2026-11-06': { status: 'missed', steps: 2000 },
+    '2026-11-07': { status: 'regular', steps: 7500 }, // Saturday
+    '2025-12-31': { status: 'big', steps: 99999 }, // last year: ignored
+  };
+  const s = L.wrappedStats({ days, workouts: { '2026-11-01': true, '2026-11-02': true, '2025-11-02': true }, history: { theme: { '2026-11-01': 'ts-lover', '2026-11-02': 'ts-lover', '2026-11-03': 'christmas' }, won: { 'ts-red': '2026-11-03', 'ts-lover': '2026-11-01' } }, settings: { regularGoal: 7000, bigGoal: 10000 } }, 2026, '2026-11-07');
+  assert.equal(s.steps, 12000 + 8000 + 7000 + 23410 + 2000 + 7500);
+  assert.equal(s.estimated, true);
+  assert.deepEqual(s.best, { key: '2026-11-05', steps: 23410 });
+  assert.equal(s.goalDays, 5);
+  assert.equal(s.bigDays, 2);
+  assert.equal(s.restDays, 1);
+  assert.deepEqual(s.longest, { len: 5, start: '2026-11-01', end: '2026-11-05' }); // the skip keeps it alive
+  assert.equal(s.trackedDays, 7);
+  assert.equal(s.workouts, 2);
+  assert.deepEqual(s.topTheme, { id: 'ts-lover', days: 2 });
+  assert.deepEqual(s.wonThisYear.map((w) => w.id), ['ts-lover', 'ts-red']);
+  assert.equal(s.personality, 'big'); // 2 of 5 goal days were big
+  assert.ok(Math.abs(s.miles - s.steps / 2100) < 1e-9);
+  // the year so far stops at today; the full year stops at Dec 31
+  assert.equal(L.wrappedStats({ days }, 2026, '2027-01-01').end, '2026-12-31');
+});
+
+test('quiet history merges per day, phone wins', () => {
+  const m = L.mergeHistory({ theme: { a: 'x' }, won: { g: 'd1' } }, { theme: { a: 'y', b: 'z' }, hour: { a: 9 } });
+  assert.deepEqual(m, { theme: { a: 'x', b: 'z' }, weather: {}, won: { g: 'd1' }, hour: { a: 9 } });
+});

@@ -337,6 +337,7 @@ export function mergeBackup(local, remote) {
     days: { ...remoteDays, ...localDays },
     // phone wins per day (false = she un-ticked it, so that sticks too)
     workouts: { ...(remote?.workouts || {}), ...(local?.workouts || {}) },
+    history: mergeHistory(local?.history, remote?.history),
   };
 }
 
@@ -424,4 +425,139 @@ export function encouragement(steps, goal, now = new Date()) {
 
 function cap(s) {
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+// ---------- quiet history (for Steppy Wrapped) ----------
+// Recorded in the background, never shown until Wrapped:
+//   theme: { day: themeId }        what she wore that day
+//   weather: { day: { hi, lo, code } }
+//   won: { gumballId: day }        when each gumball was won
+//   hour: { day: 0-23 }            when she logged that day
+export const HISTORY_KEYS = ['theme', 'weather', 'won', 'hour'];
+export function emptyHistory() {
+  return { theme: {}, weather: {}, won: {}, hour: {} };
+}
+export function mergeHistory(local = {}, remote = {}) {
+  const out = emptyHistory();
+  for (const k of HISTORY_KEYS) out[k] = { ...(remote?.[k] || {}), ...(local?.[k] || {}) };
+  return out;
+}
+
+// ---------- 🎁 Steppy Wrapped ----------
+export const STEPS_PER_MILE = 2100;
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** Everything Wrapped shows for one year, up to `today` (or the year's end). Pure. */
+export function wrappedStats({ days = {}, workouts = {}, history = {}, settings = {} }, year, today) {
+  const start = `${year}-01-01`;
+  const end = today < `${year}-12-31` ? today : `${year}-12-31`;
+  const keys = Object.keys(days).filter((k) => k >= start && k <= end).sort();
+  let steps = 0;
+  let estimated = false;
+  let goalDays = 0;
+  let bigDays = 0;
+  let restDays = 0;
+  let best = null;
+  for (const k of keys) {
+    const d = days[k];
+    if (d.steps > 0) {
+      steps += d.steps;
+      if (!best || d.steps > best.steps) best = { key: k, steps: d.steps };
+    } else if (d.status === STATUS.REGULAR) {
+      steps += settings.regularGoal || 0; // no count entered: count it as her goal
+      estimated = true;
+    } else if (d.status === STATUS.BIG) {
+      steps += settings.bigGoal || 0;
+      estimated = true;
+    }
+    if (d.status === STATUS.REGULAR || d.status === STATUS.BIG) goalDays++;
+    if (d.status === STATUS.BIG) bigDays++;
+    if (d.status === STATUS.SKIP) restDays++;
+  }
+  const first = keys[0] || null;
+
+  // every day from her first logged day to the end: streaks and weekdays
+  let longest = { len: 0, start: null, end: null };
+  let cur = 0;
+  let curStart = null;
+  let trackedDays = 0;
+  const week = WEEKDAYS.map((name) => ({ name, days: 0, goals: 0 }));
+  let comebacks = 0;
+  let restRun = 0;
+  if (first) {
+    for (let k = first; k <= end; k = addDays(k, 1)) {
+      trackedDays++;
+      const st = days[k]?.status;
+      const w = week[parseKey(k).getDay()];
+      w.days++;
+      if (st === STATUS.REGULAR || st === STATUS.BIG) {
+        w.goals++;
+        if (restRun >= 1) comebacks++;
+        restRun = 0;
+      } else if (st !== STATUS.SKIP) restRun++;
+      if (keepsStreak(st)) {
+        if (!cur) curStart = k;
+        cur++;
+        if (cur > longest.len) longest = { len: cur, start: curStart, end: k };
+      } else cur = 0;
+    }
+  }
+  const rate = (w) => (w.days ? w.goals / w.days : 0);
+  const ranked = week.filter((w) => w.days > 0).sort((a, b) => b.goals - a.goals || rate(b) - rate(a));
+  const favorite = ranked[0] && ranked[0].goals > 0 ? ranked[0] : null;
+  const worst = week.filter((w) => w.days >= 2).sort((a, b) => rate(a) - rate(b))[0] || null;
+  const weekendRate = (week[0].goals + week[6].goals) / Math.max(1, week[0].days + week[6].days);
+  const weekdayDays = week.slice(1, 6).reduce((n, w) => n + w.days, 0);
+  const weekdayRate = week.slice(1, 6).reduce((n, w) => n + w.goals, 0) / Math.max(1, weekdayDays);
+
+  // workouts
+  const workoutDays = Object.keys(workouts).filter((k) => workouts[k] === true && k >= start && k <= end);
+  const weeks = {};
+  for (const k of workoutDays) weeks[weekStart(k)] = (weeks[weekStart(k)] || 0) + 1;
+  const perfectWeeks = Object.values(weeks).filter((n) => n >= WORKOUTS_PER_TICKET).length;
+
+  // themes worn
+  const worn = {};
+  for (const [k, id] of Object.entries(history.theme || {})) if (k >= start && k <= end) worn[id] = (worn[id] || 0) + 1;
+  const topTheme = Object.entries(worn).sort((a, b) => b[1] - a[1])[0] || null;
+
+  // when she logs
+  const hours = Object.entries(history.hour || {}).filter(([k]) => k >= start && k <= end).map(([, h]) => h);
+  const nightShare = hours.length ? hours.filter((h) => h >= 21 || h < 3).length / hours.length : 0;
+
+  // gumballs won this year, in order
+  const won = Object.entries(history.won || {}).filter(([, k]) => k >= start && k <= end).sort((a, b) => (a[1] < b[1] ? -1 : 1));
+
+  // walker personality (first that fits)
+  let personality = 'steady';
+  if (goalDays >= 5 && bigDays / goalDays >= 0.35) personality = 'big';
+  else if (longest.len >= 10) personality = 'steady';
+  else if (weekendRate - weekdayRate >= 0.25 && weekendRate > 0) personality = 'weekend';
+  else if (comebacks >= 3) personality = 'comeback';
+  else if (hours.length >= 7 && nightShare >= 0.6) personality = 'nightowl';
+  else if (workoutDays.length >= 15) personality = 'gym';
+
+  return {
+    year,
+    first,
+    end,
+    trackedDays,
+    steps,
+    estimated,
+    miles: steps / STEPS_PER_MILE,
+    best,
+    goalDays,
+    bigDays,
+    restDays,
+    onGoalPct: trackedDays ? Math.round((goalDays / trackedDays) * 100) : 0,
+    longest,
+    week,
+    favorite,
+    worst: worst && favorite && worst.name !== favorite.name ? worst : null,
+    workouts: workoutDays.length,
+    perfectWeeks,
+    topTheme: topTheme ? { id: topTheme[0], days: topTheme[1] } : null,
+    wonThisYear: won.map(([id, k]) => ({ id, key: k })),
+    personality,
+  };
 }

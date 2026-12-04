@@ -115,6 +115,7 @@ const defaultState = () => ({
   },
   days: {}, // { 'YYYY-MM-DD': { status: 'regular'|'big'|'missed'|'skip', steps?: number } }
   workouts: {}, // { 'YYYY-MM-DD': true|false }: did she work out? (separate from steps)
+  history: L.emptyHistory(), // quiet records for Steppy Wrapped (theme worn, weather, gumball wins, log times)
   meta: {
     startedOn: null,
     goalsChangedOn: null,
@@ -162,6 +163,7 @@ function normalize(s) {
 /** One-off upgrades for data saved by older versions. */
 function migrate(s) {
   if (!s.workouts || typeof s.workouts !== 'object') s.workouts = {};
+  s.history = L.mergeHistory(s.history, {}); // fills in any missing parts
   if (s.settings.sun?.mode === 'nh') Object.assign(s.settings.sun, { lat: 44.05, lon: -71.13 });
   // v1.14: holidays are permanent once unlocked. Carry over what she's already seen.
   for (const key of s.meta.holidaysAnnounced || []) {
@@ -199,6 +201,14 @@ function save({ dirty = true } = {}) {
     toast('Couldn’t save — is storage full or in private mode?');
   }
   if (dirty) scheduleSync();
+}
+
+/** Quietly note something for Steppy Wrapped (only writes when it changed; no Drive upload just for this). */
+function remember(kind, key, value) {
+  const h = state.history[kind];
+  if (JSON.stringify(h[key]) === JSON.stringify(value)) return;
+  h[key] = value;
+  save({ dirty: false });
 }
 
 let state = load();
@@ -389,6 +399,8 @@ function applyTheme() {
     ? Themes.byId(previewTheme)
     : currentTheme(new Date());
   theme = t;
+  // Wrapped: what she wore today (not previews, cheats or test mode)
+  if (!previewTheme && state.settings.onboarded && !Cheat.on() && !TestMode.on()) remember('theme', todayKey(), t.id);
   const root = document.documentElement;
   root.dataset.theme = t.gumball ? 'gumball' : t.id;
   if (t.style) root.dataset.style = t.style; // a special look (see styles.css)
@@ -666,6 +678,7 @@ async function doSpin(setId) {
     gb.owned = [...gb.owned, id];
     gb.spent += cost;
     if (usesGift) gb.giftSpinsUsed = (gb.giftSpinsUsed || 0) + 1;
+    state.history.won[id] = todayKey(); // Wrapped: when she won it
     save();
   }
   renderStats();
@@ -1018,7 +1031,12 @@ async function runAnnouncements() {
       await wait(POPUP_GAP);
     }
     const gift = maybeGiveGift();
-    if (gift) await gift;
+    if (gift) {
+      await gift;
+      await wait(POPUP_GAP);
+    }
+    const wrap = maybeAnnounceWrapped();
+    if (wrap) await wrap;
   } finally {
     announcing = false;
   }
@@ -1080,6 +1098,9 @@ async function refreshWeather(force = false) {
     } catch {
       /* ignore */
     }
+    // Wrapped: today's weather (so her best day can say "52°, sunny")
+    const hi = data?.daily?.temperature_2m_max?.[0];
+    if (Number.isFinite(hi)) remember('weather', todayKey(), { hi: Math.round(hi), lo: Math.round(data.daily.temperature_2m_min?.[0]), code: data.current?.weather_code });
     renderToday(); // the Today card sits under any open sheet, so this is always safe
   } catch {
     /* offline or service down: keep whatever we had */
@@ -1405,6 +1426,314 @@ function setWorkouts(on) {
   if (el) el.outerHTML = workoutSettingsHtml(); // in place, so Settings doesn't jump to the top
 }
 
+// ---------------------------------------------------------------------------
+// 🎁 Steppy Wrapped: a Spotify-Wrapped-style year in review, as tap-through story cards.
+// 2026: a "so far" edition on Dec 15, then the full year on Jan 1. Rewatch from Settings.
+// ---------------------------------------------------------------------------
+const WRAPPED = [
+  { id: '2026-so-far', year: 2026, from: '2026-12-15', final: false },
+  { id: '2026', year: 2026, from: '2027-01-01', final: true },
+];
+const WRAPPED_NOTE = { text: 'I’m so proud of how far you’ve come. I love you so much!!', from: 'Love, Oliver 💛' };
+const PERSONALITIES = {
+  big: { emoji: '🌟', name: 'Big Goal Energy', line: (s) => `You don’t just hit the goal, you lap it. ${s.bigDays} big goal days. 💅` },
+  steady: { emoji: '👟', name: 'The Steady Stepper', line: (s) => `Day after day, you just keep showing up. A ${s.longest.len}-day streak says it all.` },
+  weekend: { emoji: '🏞️', name: 'Weekend Warrior', line: () => 'Saturdays and Sundays are YOUR days. The weekend never stood a chance.' },
+  comeback: { emoji: '💪', name: 'The Comeback Kid', line: () => 'Rest days happen. You always come right back. That’s the whole secret.' },
+  nightowl: { emoji: '🦉', name: 'Night Owl', line: () => 'Logging steps after dark is your love language. 🌙' },
+  gym: { emoji: '🏋️‍♀️', name: 'Gym Era', line: (s) => `${s.workouts} workouts. Strong is a whole personality now.` },
+};
+// a familiar trip to measure her miles against
+const ROUTE = { miles: 330, from: '🗽 NYC', to: 'North Conway 🌲', name: 'from New York to North Conway' };
+
+/** The edition she can watch now (the newest one that's open), or null. */
+function wrappedEdition(today = todayKey()) {
+  return [...WRAPPED].reverse().find((e) => today >= e.from) || null;
+}
+
+function wrappedSlides(ed) {
+  const s = L.wrappedStats(state, ed.year, todayKey());
+  const name = state.settings.name.trim() || 'You';
+  const miles = Math.round(s.miles);
+  const owned = Gumballs.GUMBALL_THEMES.filter((t) => ownedIds().includes(t.id));
+  const firstWon = s.wonThisYear[0]?.id || state.meta.gumballs.owned[0];
+  const firstTheme = firstWon && Themes.ALL_THEMES.find((t) => t.id === firstWon);
+  const top = s.topTheme && Themes.ALL_THEMES.find((t) => t.id === s.topTheme.id);
+  const sets = Gumballs.revealedSets(ownedIds()).length;
+  const left = Gumballs.pool(ownedIds()).length;
+  const p = PERSONALITIES[s.personality];
+  const n = (v) => `<span data-count="${v}">${fmt(v)}</span>`;
+  const slides = [];
+
+  slides.push({ cls: 'w1', html: `
+    <div class="wr-tag">STEPPY WRAPPED</div>
+    <div class="wr-kick">${esc(name)}, it’s here…</div>
+    <div class="wr-h">${ed.final ? 'Your year in steps' : 'Your year so far'}</div>
+    <div class="wr-year">${ed.year}</div>
+    <div class="wr-sub">${ed.final ? 'All of it. Let’s see what you did. 👀' : 'Your 2026 so far. It’ll update when the year ends, with all of your 2026. 🎆'}</div>
+    <div class="wr-shoe">👟</div>
+    <div class="wr-foot">Tap to start →</div>` });
+
+  if (s.steps > 0) {
+    const pct = Math.min(100, Math.round((miles / ROUTE.miles) * 100));
+    const trip = miles >= ROUTE.miles
+      ? `That’s all the way ${ROUTE.name}${miles > ROUTE.miles ? `, and ${fmt(miles - ROUTE.miles)} miles more` : ''}! 🌲`
+      : miles >= 20
+        ? `That’s ${pct}% of the way ${ROUTE.name}. 🌲`
+        : `That’s ${Math.max(1, Math.round(s.miles / 6.1))} laps around Central Park. 🌳`;
+    slides.push({ cls: 'w2', html: `
+      <div class="wr-kick">You walked${s.estimated ? ' about' : ''}</div>
+      <div class="wr-big">${n(s.steps)}</div>
+      <div class="wr-h wr-h-sm">steps</div>
+      <div class="wr-sub">That’s about <b>${fmt(miles)} miles</b>. ${trip}</div>
+      ${miles >= 20 ? `<div class="wr-map"><div class="wr-route"><span>${ROUTE.from}</span><span>${ROUTE.to}</span></div>
+        <div class="wr-track"><b style="right:${100 - pct}%"></b><span style="left:${pct}%">👟</span></div>
+        <div class="wr-route wr-dim"><span>0 mi</span><span>${ROUTE.miles} mi</span></div></div>` : ''}
+      ${miles >= 20 && miles < ROUTE.miles ? `<div class="wr-foot">Only ${fmt(ROUTE.miles - miles)} miles to go. See you in ${ed.year + 1}. 😉</div>` : ''}` });
+  }
+
+  if (s.best) {
+    const w = state.history.weather[s.best.key];
+    const [wEmoji, wWords] = w ? Weather.describe(w.code, true) : [];
+    const times = Math.floor(s.best.steps / (state.settings.regularGoal || 1));
+    slides.push({ cls: 'w3', html: `
+      <div class="wr-kick">Your biggest day</div>
+      <div class="wr-star">🌟</div>
+      <div class="wr-big wr-center">${n(s.best.steps)}</div>
+      <div class="wr-h wr-h-sm wr-center">steps on ${prettyDate(s.best.key, { weekday: 'long', month: 'short', day: 'numeric' })}</div>
+      <div class="wr-center wr-pills"><span class="wr-pill">🗺️ ${(s.best.steps / L.STEPS_PER_MILE).toFixed(1)} miles</span>${times >= 2 ? `<span class="wr-pill">⭐ ${times}× your goal</span>` : ''}${w ? `<span class="wr-pill">${wEmoji} ${w.hi}°, ${esc(wWords.toLowerCase())}</span>` : ''}</div>
+      <div class="wr-foot wr-center">Legendary. 👑</div>` });
+  }
+
+  const streakTiles = s.longest.len
+    ? Array.from({ length: Math.min(s.longest.len, 21) }, (_, i) => {
+        const st = state.days[L.addDays(s.longest.start, i)]?.status;
+        return `<i class="${st === 'big' ? 'b' : st === 'skip' ? 's' : 'r'}">${st === 'big' ? '🌟' : ''}</i>`;
+      }).join('')
+    : '';
+  slides.push({ cls: 'w4', html: `
+    <div class="wr-kick">You kept showing up</div>
+    <div class="wr-h">${n(s.goalDays)} goal days 👟</div>
+    <div class="wr-stats">
+      <div class="wr-stat"><div class="n">${n(s.bigDays)}</div><div class="l">🌟 big goal days</div></div>
+      <div class="wr-stat"><div class="n">${n(s.longest.len)}</div><div class="l">🔥 longest streak</div></div>
+      <div class="wr-stat"><div class="n">${n(s.restDays)}</div><div class="l">🎟️ rest days used</div></div>
+      <div class="wr-stat"><div class="n">${s.onGoalPct}%</div><div class="l">📅 of days on goal</div></div>
+    </div>
+    ${s.longest.len >= 2 ? `<div class="wr-sub wr-small">Your longest streak: <b>${prettyDate(s.longest.start, { month: 'short', day: 'numeric' })} → ${prettyDate(s.longest.end, { month: 'short', day: 'numeric' })}</b></div><div class="wr-streak">${streakTiles}</div>` : ''}
+    <div class="wr-foot">Consistency looks good on you. ✨</div>` });
+
+  if (s.favorite) {
+    const max = Math.max(...s.week.map((w) => (w.days ? w.goals / w.days : 0)), 0.01);
+    slides.push({ cls: 'w5', html: `
+      <div class="wr-kick">Your favourite day to walk</div>
+      <div class="wr-h">You’re a<br>${s.favorite.name} walker 📅</div>
+      <div class="wr-bars7">${s.week
+        .map((w) => `<div class="${w === s.favorite ? 'top' : ''}"><b style="height:${Math.max(6, Math.round(((w.days ? w.goals / w.days : 0) / max) * 100))}%"></b>${w.name[0]}</div>`)
+        .join('')}</div>
+      <div class="wr-sub wr-small">You hit your goal on <b>${s.favorite.goals} of ${s.favorite.days} ${s.favorite.name}s</b>.${s.worst ? ` ${s.worst.name}s… we’re working on it. 😅` : ''}</div>` });
+  }
+
+  if (s.workouts > 0) {
+    slides.push({ cls: 'w6', html: `
+      <div class="wr-kick">You worked out</div>
+      <div class="wr-big">${n(s.workouts)}<span class="wr-unit"> times 💪</span></div>
+      <div class="wr-sub">${s.perfectWeeks ? `And had <b>${s.perfectWeeks} perfect week${s.perfectWeeks === 1 ? '' : 's'}</b> of 5+ workouts. That’s ${s.perfectWeeks} ticket${s.perfectWeeks === 1 ? '' : 's'}. 🎟️` : 'Every single one counts. 🔥'}</div>
+      <div class="wr-emojis">🏋️‍♀️ 🧘‍♀️ 🚴‍♀️ 🏃‍♀️ 🥊</div>` });
+  }
+
+  if (owned.length) {
+    slides.push({ cls: 'w7', html: `
+      <div class="wr-kick">The Theme Machine 🍬</div>
+      <div class="wr-h">${n(owned.length)} gumball${owned.length === 1 ? '' : 's'}${sets > 1 ? ` from ${sets} collections` : ''}</div>
+      <div class="wr-balls">${owned.slice(0, 15).map((t) => `<i style="background:${t.ball}">${t.emoji}</i>`).join('')}</div>
+      ${firstTheme ? `<div class="wr-sub wr-small">Your first ever: <b>${esc(firstTheme.revealName || firstTheme.name)}</b> ${firstTheme.emoji}</div>` : ''}
+      ${top ? `<div class="wr-top"><div class="k">YOUR TOP THEME</div><div class="tn">${esc(top.name)} ${top.emoji}</div><div class="d">worn ${s.topTheme.days} day${s.topTheme.days === 1 ? '' : 's'}</div></div>` : ''}
+      ${left ? `<div class="wr-foot">${left} still hiding in the machine… 👀</div>` : ''}` });
+  }
+
+  slides.push({ cls: 'w8', burst: true, html: `
+    <div class="wr-kick wr-center">Your walker personality is…</div>
+    <div class="wr-badge">${p.emoji}</div>
+    <div class="wr-type">${p.name}</div>
+    <div class="wr-sub wr-center">${p.line(s)}</div>` });
+
+  slides.push({ cls: 'w9', html: `
+    <div class="wr-kick">One more thing… 💛</div>
+    <div class="wr-hand">${esc(name === 'You' ? '' : `${name},`)}<br>${esc(WRAPPED_NOTE.text)}</div>
+    <div class="wr-sig">${esc(WRAPPED_NOTE.from)}</div>` });
+
+  const summary = { name, steps: s.steps, miles, best: s.best?.steps || 0, streak: s.longest.len, workouts: s.workouts, gumballs: owned.length, type: `${p.emoji} ${p.name}`, top: top ? `${top.name} ${top.emoji}` : '', day: s.favorite ? `${s.favorite.name} walker` : '', year: ed.year, final: ed.final };
+  slides.push({ cls: 'w10', burst: true, last: true, summary, html: `
+    <div class="wr-share">
+      <div class="k">STEPPY WRAPPED ${ed.year}${ed.final ? '' : ' · SO FAR'}</div>
+      <div class="wr-h wr-h-share">${esc(name)} 👟</div>
+      <div class="wr-grid">
+        <div><div class="k">Steps</div><div class="v">${fmt(s.steps)}</div></div>
+        <div><div class="k">Miles</div><div class="v">${fmt(miles)}</div></div>
+        <div><div class="k">Best day</div><div class="v">${fmt(summary.best)}</div></div>
+        <div><div class="k">Longest streak</div><div class="v">${s.longest.len} day${s.longest.len === 1 ? '' : 's'}</div></div>
+        <div><div class="k">Workouts</div><div class="v">${s.workouts}</div></div>
+        <div><div class="k">Gumballs</div><div class="v">${owned.length}</div></div>
+      </div>
+      <div class="wr-share-foot"><b>${summary.type}</b><br>${[summary.top && `Top theme: ${esc(summary.top)}`, summary.day].filter(Boolean).join(' · ')}</div>
+    </div>
+    <button class="wr-btn" data-wrapped-save type="button">💾 Save image</button>
+    <button class="wr-btn ghost" data-wrapped-again type="button">↻ Watch again</button>` });
+  return slides;
+}
+
+let wrapped = null; // { slides, i, timer, ed }
+function openWrapped(ed = wrappedEdition()) {
+  if (!ed) return;
+  closeWrapped();
+  const slides = wrappedSlides(ed);
+  const el = document.createElement('div');
+  el.id = 'wrapped';
+  el.className = 'wr';
+  el.innerHTML = `
+    <div class="wr-bars">${slides.map(() => '<i><b></b></i>').join('')}</div>
+    <button class="wr-close" data-wrapped-close type="button" aria-label="Close">✕</button>
+    <div class="wr-stage"></div>`;
+  document.body.appendChild(el);
+  wrapped = { slides, i: -1, timer: null, ed, el };
+  el.addEventListener('click', (e) => {
+    if (e.target.closest('[data-wrapped-close]')) return closeWrapped();
+    if (e.target.closest('[data-wrapped-save]')) return saveWrappedImage();
+    if (e.target.closest('[data-wrapped-again]')) return showWrappedSlide(0);
+    if (e.target.closest('button')) return;
+    showWrappedSlide(wrapped.i + (e.clientX < innerWidth * 0.33 ? -1 : 1));
+  });
+  requestAnimationFrame(() => el.classList.add('open'));
+  showWrappedSlide(0);
+}
+
+function showWrappedSlide(i) {
+  const w = wrapped;
+  if (!w) return;
+  if (i >= w.slides.length) return; // the share card is the end; tap ✕ to close
+  i = Math.max(0, i);
+  w.i = i;
+  clearTimeout(w.timer);
+  const s = w.slides[i];
+  const stage = w.el.querySelector('.wr-stage');
+  stage.className = `wr-stage wr-slide ${s.cls}`;
+  stage.innerHTML = s.html;
+  w.el.dataset.slide = s.cls; // light cards get dark bars and a dark ✕
+  w.el.querySelectorAll('.wr-bars i').forEach((bar, k) => {
+    bar.className = k < i || (k === i && s.last) ? 'done' : k === i ? 'now' : '';
+  });
+  // numbers count up
+  stage.querySelectorAll('[data-count]').forEach((el) => {
+    const to = Number(el.dataset.count);
+    if (fx.reducedMotion() || to < 2) return;
+    const t0 = performance.now();
+    const tick = (t) => {
+      const k = Math.min(1, (t - t0) / 1100);
+      el.textContent = fmt(Math.round(to * (1 - Math.pow(1 - k, 3))));
+      if (k < 1) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  if (s.burst) setTimeout(() => fx.confetti({ count: 150, y: innerHeight * 0.45 }), 350);
+  fx.vibrate(15);
+  // stories move on by themselves (tap to go faster); the share card waits
+  if (!s.last) w.timer = setTimeout(() => showWrappedSlide(i + 1), 8000);
+}
+
+function closeWrapped() {
+  if (!wrapped) return;
+  clearTimeout(wrapped.timer);
+  const el = wrapped.el;
+  el.classList.remove('open');
+  setTimeout(() => el.remove(), 250);
+  wrapped = null;
+}
+
+/** 💾 The share card as an image (1080×1920), via the share sheet where it's available. */
+async function saveWrappedImage() {
+  const s = wrapped?.slides.at(-1)?.summary;
+  if (!s) return;
+  const c = document.createElement('canvas');
+  c.width = 1080;
+  c.height = 1920;
+  const g = c.getContext('2d');
+  const bg = g.createLinearGradient(0, 0, 1080, 1920);
+  bg.addColorStop(0, '#ff5f8f');
+  bg.addColorStop(1, '#8a4dff');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, 1080, 1920);
+  g.fillStyle = '#fff';
+  const font = (w, px) => `${w} ${px}px -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif`;
+  g.font = font(800, 40);
+  g.fillText(`STEPPY WRAPPED ${s.year}${s.final ? '' : ' · SO FAR'}`, 90, 190);
+  g.font = font(900, 120);
+  g.fillText(`${s.name} 👟`, 90, 340);
+  const cells = [['STEPS', fmt(s.steps)], ['MILES', fmt(s.miles)], ['BEST DAY', fmt(s.best)], ['LONGEST STREAK', `${s.streak} days`], ['WORKOUTS', String(s.workouts)], ['GUMBALLS', String(s.gumballs)]];
+  cells.forEach(([k, v], i) => {
+    const x = 90 + (i % 2) * 470;
+    const y = 520 + Math.floor(i / 2) * 270;
+    g.globalAlpha = 0.85;
+    g.font = font(800, 36);
+    g.fillText(k, x, y);
+    g.globalAlpha = 1;
+    g.font = font(900, 92);
+    g.fillText(v, x, y + 100);
+  });
+  g.font = font(900, 64);
+  g.fillText(s.type, 90, 1500);
+  g.globalAlpha = 0.9;
+  g.font = font(700, 40);
+  g.fillText([s.top && `Top theme: ${s.top}`, s.day].filter(Boolean).join(' · '), 90, 1580);
+  g.globalAlpha = 0.75;
+  g.font = font(800, 34);
+  g.fillText('made with Steppy 👟', 90, 1800);
+  const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+  const file = new File([blob], `steppy-wrapped-${s.year}.png`, { type: 'image/png' });
+  try {
+    if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: 'My Steppy Wrapped' });
+  } catch {
+    return; // she cancelled the share sheet
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/** The "Your Wrapped is here!" popup, once per edition. */
+function maybeAnnounceWrapped() {
+  if (!state.settings.onboarded || modalBusy()) return null;
+  const ed = wrappedEdition();
+  const seen = state.meta.wrappedSeen || [];
+  if (!ed || seen.includes(ed.id)) return null;
+  // mark this one and any older ones (no need to announce the "so far" after the full year)
+  state.meta.wrappedSeen = [...new Set([...seen, ...WRAPPED.filter((e) => e.from <= ed.from).map((e) => e.id)])];
+  save();
+  return showModal({
+    emoji: '🎁',
+    title: ed.final ? `Your ${ed.year} Wrapped is here!` : 'Steppy Wrapped is here!',
+    body: ed.final
+      ? `The year’s done, and here’s all of it: your steps, streaks, gumballs and more. 🎆`
+      : `Your ${ed.year} so far: steps, streaks, gumballs and more. It’ll update when the year ends, with all of your ${ed.year}. 🎆`,
+    cta: null,
+    html: `<div class="row modal-row">
+        <button class="btn primary" data-wrapped-open type="button">Watch it 🎁</button>
+        <button class="btn ghost" data-close-modal type="button">Later</button>
+      </div>
+      <p class="muted small modal-foot">You can watch it again anytime in Settings ⚙️</p>`,
+    big: true,
+    fx: () => fx.confetti({ count: 120 }),
+  });
+}
+
+function wrappedSettingsHtml() {
+  const ed = wrappedEdition();
+  if (!ed) return '';
+  return `<button class="btn primary wide wr-settings-btn" data-wrapped-open type="button">🎁 Steppy Wrapped ${ed.year}${ed.final ? '' : ' (so far)'}</button>`;
+}
+
 /** 🎁 A gift spin arrives (once), with a note from Oliver. */
 function maybeGiveGift() {
   if (!state.settings.onboarded || modalBusy() || Cheat.on()) return null;
@@ -1720,6 +2049,7 @@ async function setDay(key, status, steps) {
     const extra = entry.steps && (status === 'regular' || status === 'big') ? L.extraPoints(entry.steps, state.settings) : 0;
     if (extra) entry.extra = extra;
     state.days[key] = entry;
+    if (key === todayKey()) state.history.hour[key] = new Date().getHours(); // Wrapped: when she logs
   }
   if (!state.meta.startedOn || key < state.meta.startedOn) state.meta.startedOn = key;
   save();
@@ -2005,6 +2335,7 @@ function openSettings() {
   const { regularGoal, bigGoal } = cheat ? CHEAT : testing ? TEST : state.settings;
   openSheet(`
     <h2>Settings</h2>
+    ${wrappedSettingsHtml()}
     <form class="settings-form" data-settings-form>
       <label>Your name<input name="name" type="text" maxlength="30" value="${esc(name)}" placeholder="So we can cheer for you" /></label>
       <label>👟 Daily goal (steps)<input name="regularGoal" type="number" inputmode="numeric" min="1" step="1" value="${regularGoal}" required /></label>
@@ -2348,6 +2679,11 @@ document.addEventListener('click', (e) => {
   if (t.dataset.day) return openDaySheet(t.dataset.day);
   if (t.dataset.openDay) return openDaySheet(t.dataset.openDay);
   if ('pasteSteps' in t.dataset) return pasteSteps();
+  if ('wrappedOpen' in t.dataset) {
+    if (!$('#modal').hidden) closeModal();
+    closeSheet();
+    return openWrapped();
+  }
   if (t.dataset.workout) return toggleWorkout(t.dataset.workout, t);
   if (t.dataset.workouts) return setWorkouts(t.dataset.workouts === 'on');
   if ('workoutsStart' in t.dataset) {
