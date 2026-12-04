@@ -1427,7 +1427,7 @@ function setWorkouts(on) {
 }
 
 // ---------------------------------------------------------------------------
-// 🎁 Steppy Wrapped: a Spotify-Wrapped-style year in review, as tap-through story cards.
+// 🎁 Steppy Lapped (our Wrapped): a Spotify-Wrapped-style year in review, as tap-through story cards.
 // 2026: a "so far" edition on Dec 15, then the full year on Jan 1. Rewatch from Settings.
 // ---------------------------------------------------------------------------
 const WRAPPED = [
@@ -1466,7 +1466,7 @@ function wrappedSlides(ed) {
   const slides = [];
 
   slides.push({ cls: 'w1', html: `
-    <div class="wr-tag">STEPPY WRAPPED</div>
+    <div class="wr-tag">STEPPY LAPPED 🏃‍♀️</div>
     <div class="wr-kick">${esc(name)}, it’s here…</div>
     <div class="wr-h">${ed.final ? 'Your year in steps' : 'Your year so far'}</div>
     <div class="wr-year">${ed.year}</div>
@@ -1566,7 +1566,7 @@ function wrappedSlides(ed) {
   const summary = { name, steps: s.steps, miles, best: s.best?.steps || 0, streak: s.longest.len, workouts: s.workouts, gumballs: owned.length, type: `${p.emoji} ${p.name}`, top: top ? `${top.name} ${top.emoji}` : '', day: s.favorite ? `${s.favorite.name} walker` : '', year: ed.year, final: ed.final };
   slides.push({ cls: 'w10', burst: true, last: true, summary, html: `
     <div class="wr-share">
-      <div class="k">STEPPY WRAPPED ${ed.year}${ed.final ? '' : ' · SO FAR'}</div>
+      <div class="k">STEPPY LAPPED ${ed.year}${ed.final ? '' : ' · SO FAR'}</div>
       <div class="wr-h wr-h-share">${esc(name)} 👟</div>
       <div class="wr-grid">
         <div><div class="k">Steps</div><div class="v">${fmt(s.steps)}</div></div>
@@ -1666,7 +1666,7 @@ async function saveWrappedImage() {
   g.fillStyle = '#fff';
   const font = (w, px) => `${w} ${px}px -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif`;
   g.font = font(800, 40);
-  g.fillText(`STEPPY WRAPPED ${s.year}${s.final ? '' : ' · SO FAR'}`, 90, 190);
+  g.fillText(`STEPPY LAPPED ${s.year}${s.final ? '' : ' · SO FAR'}`, 90, 190);
   g.font = font(900, 120);
   g.fillText(`${s.name} 👟`, 90, 340);
   const cells = [['STEPS', fmt(s.steps)], ['MILES', fmt(s.miles)], ['BEST DAY', fmt(s.best)], ['LONGEST STREAK', `${s.streak} days`], ['WORKOUTS', String(s.workouts)], ['GUMBALLS', String(s.gumballs)]];
@@ -1689,9 +1689,9 @@ async function saveWrappedImage() {
   g.font = font(800, 34);
   g.fillText('made with Steppy 👟', 90, 1800);
   const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
-  const file = new File([blob], `steppy-wrapped-${s.year}.png`, { type: 'image/png' });
+  const file = new File([blob], `steppy-lapped-${s.year}.png`, { type: 'image/png' });
   try {
-    if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: 'My Steppy Wrapped' });
+    if (navigator.canShare?.({ files: [file] })) return await navigator.share({ files: [file], title: 'My Steppy Lapped' });
   } catch {
     return; // she cancelled the share sheet
   }
@@ -1702,7 +1702,7 @@ async function saveWrappedImage() {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-/** The "Your Wrapped is here!" popup, once per edition. */
+/** The "Steppy Lapped is here!" popup, once per edition. */
 function maybeAnnounceWrapped() {
   if (!state.settings.onboarded || modalBusy()) return null;
   const ed = wrappedEdition();
@@ -1713,7 +1713,7 @@ function maybeAnnounceWrapped() {
   save();
   return showModal({
     emoji: '🎁',
-    title: ed.final ? `Your ${ed.year} Wrapped is here!` : 'Steppy Wrapped is here!',
+    title: ed.final ? `Your ${ed.year} Steppy Lapped is here!` : 'Steppy Lapped is here! 🏃‍♀️',
     body: ed.final
       ? `The year’s done, and here’s all of it: your steps, streaks, gumballs and more. 🎆`
       : `Your ${ed.year} so far: steps, streaks, gumballs and more. It’ll update when the year ends, with all of your ${ed.year}. 🎆`,
@@ -1731,7 +1731,7 @@ function maybeAnnounceWrapped() {
 function wrappedSettingsHtml() {
   const ed = wrappedEdition();
   if (!ed) return '';
-  return `<button class="btn primary wide wr-settings-btn" data-wrapped-open type="button">🎁 Steppy Wrapped ${ed.year}${ed.final ? '' : ' (so far)'}</button>`;
+  return `<button class="btn primary wide wr-settings-btn" data-wrapped-open type="button">🏃‍♀️ Steppy Lapped ${ed.year}${ed.final ? '' : ' (so far)'}</button>`;
 }
 
 /** 🎁 A gift spin arrives (once), with a note from Oliver. */
