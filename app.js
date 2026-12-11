@@ -1434,6 +1434,9 @@ const WRAPPED = [
   { id: '2026-so-far', year: 2026, from: '2026-12-11', final: false },
   { id: '2026', year: 2026, from: '2027-01-01', final: true },
 ];
+// The popup only appears when she opens Steppy in the evening (8–11pm), so it never
+// interrupts her day; until it has, nothing about it shows (not even in Settings).
+const WRAPPED_HOURS = [20, 23];
 const WRAPPED_NOTE = { text: 'I’m so proud of how far you’ve come. I love you so much!!', from: 'Love, Oliver 💛' };
 const PERSONALITIES = {
   big: { emoji: '🌟', name: 'Big Goal Energy', line: (s) => `You don’t just hit the goal, you lap it. ${s.bigDays} big goal days. 💅` },
@@ -1708,6 +1711,8 @@ function maybeAnnounceWrapped() {
   const ed = wrappedEdition();
   const seen = state.meta.wrappedSeen || [];
   if (!ed || seen.includes(ed.id)) return null;
+  const hour = new Date().getHours();
+  if (hour < WRAPPED_HOURS[0] || hour >= WRAPPED_HOURS[1]) return null; // wait for the evening
   // mark this one and any older ones (no need to announce the "so far" after the full year)
   state.meta.wrappedSeen = [...new Set([...seen, ...WRAPPED.filter((e) => e.from <= ed.from).map((e) => e.id)])];
   save();
@@ -1729,7 +1734,8 @@ function maybeAnnounceWrapped() {
 }
 
 function wrappedSettingsHtml() {
-  const ed = wrappedEdition();
+  // the newest edition she's been shown (the popup comes first; see WRAPPED_HOURS)
+  const ed = [...WRAPPED].reverse().find((e) => (state.meta.wrappedSeen || []).includes(e.id));
   if (!ed) return '';
   return `<button class="btn primary wide wr-settings-btn" data-wrapped-open type="button">🏃‍♀️ Steppy Lapped ${ed.year}${ed.final ? '' : ' (so far)'}</button>`;
 }
