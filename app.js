@@ -1431,7 +1431,7 @@ function setWorkouts(on) {
 // 2026: a "so far" edition on Dec 15, then the full year on Jan 1. Rewatch from Settings.
 // ---------------------------------------------------------------------------
 const WRAPPED = [
-  { id: '2026-so-far', year: 2026, from: '2026-12-15', final: false },
+  { id: '2026-so-far', year: 2026, from: '2026-12-11', final: false },
   { id: '2026', year: 2026, from: '2027-01-01', final: true },
 ];
 const WRAPPED_NOTE = { text: 'I’m so proud of how far you’ve come. I love you so much!!', from: 'Love, Oliver 💛' };

@@ -34,7 +34,7 @@ All data stays on the device (`localStorage`). There's no account and no server.
 A Spotify-Wrapped-style year in review, as full-screen story cards (tap to go on, or they move on by themselves; ✕ to close):
 intro · total steps (and how far that is from NYC to North Conway) · biggest day (with that day's weather) · goal days and longest streak · favourite day to walk · workouts · Theme Machine (gumballs, first ever, top theme) · walker personality · a note from Oliver · a share card with **Save image**.
 
-- **2026:** a "so far" edition opens **Dec 15** (its popup says it will update when the year ends), and the full year opens **Jan 1, 2027**. Rewatch anytime from the 🏃‍♀️ Steppy Lapped button at the top of Settings. Editions live in `WRAPPED` in `app.js`; the note is `WRAPPED_NOTE`.
+- **2026:** a "so far" edition opens **Dec 11** (unlocked early) (its popup says it will update when the year ends), and the full year opens **Jan 1, 2027**. Rewatch anytime from the 🏃‍♀️ Steppy Lapped button at the top of Settings. Editions live in `WRAPPED` in `app.js`; the note is `WRAPPED_NOTE`.
 - **Quiet recording** (from v1.65, never shown until Wrapped): which theme she wore each day, each day's weather, when each gumball was won, and what time she logged. Stored in `history`, merged in backups. Stats are worked out in `wrappedStats()` in `logic.js` (unit tested).
 
 ## Holiday themes and monthly welcome
